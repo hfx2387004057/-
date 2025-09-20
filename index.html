@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>干子游戏</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        /* 全屏启动页 */
+        #splash-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: url('干子游戏.jpg') no-repeat center;
+            background-size: cover;
+            z-index: 100;
+            display: flex;
+        }
+        /* 游戏主界面（初始隐藏） */
+        #game-main {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: url('森林.jpg') no-repeat center;
+            background-size: cover;
+            z-index: 10;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 20px;
+        }
+        /* 位面场景（初始隐藏） */
+        #level-1 {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: url('位面1森林.jpg') no-repeat center;
+            background-size: cover;
+            z-index: 20;
+            display: none;
+            position: relative;
+            overflow: hidden;
+        }
+        /* 按钮样式 */
+        .btn {
+            padding: 12px 30px;
+            border: none;
+            border-radius: 8px;
+            font-size: 18px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        .btn-start { background-color: #2ecc71; color: white; }
+        .btn-exit { background-color: #e74c3c; color: white; }
+        .btn-new-game { background-color: #3498db; color: white; }
+        .btn-restart { background-color: #2ecc71; color: white; position: absolute; top: 60px; right: 20px; }
+        /* 叉叉按钮 */
+        .btn-close {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 40px;
+            height: 40px;
+            background-color: #e74c3c;
+            color: white;
+            border: none;
+            border-radius: 50%;
+            font-size: 24px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 200;
+        }
+        /* 弹窗样式 */
+        .modal {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 500px;
+            height: 100px;
+            background-color: white;
+            border-radius: 8px;
+            display: none;
+            flex-direction: row;
+            align-items: center;
+            justify-content: center;
+            gap: 20px;
+            z-index: 1000;
+            box-shadow: 0 0 10px rgba(0,0,0,0.3);
+        }
+        /* 游戏卡牌样式（统一尺寸，支持拖动堆叠） */
+        .card {
+            position: absolute;
+            width: 60px;
+            height: 90px;
+            background-size: 100% 100%;
+            background-repeat: no-repeat;
+            user-select: none;
+            z-index: 200;
+            cursor: default;
+        }
+        /* 卡牌可拖动区域 */
+        .card.draggable .card-img-area {
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+            position: relative;
+        }
+        .card.draggable .card-img-area:active {
+            cursor: grabbing;
+        }
+        /* 堆叠层级：后加入层级更高 */
+        .card.stack-level-1 { z-index: 201; }
+        .card.stack-level-2 { z-index: 202; }
+        .card.stack-level-3 { z-index: 203; }
+        .card.stack-level-4 { z-index: 204; }
+        .card.stack-level-5 { z-index: 205; }
+        .card.stack-level-6 { z-index: 206; }
+        .card.stack-level-7 { z-index: 207; }
+        .card.stack-level-8 { z-index: 208; }
+        .card.stack-level-9 { z-index: 209; }
+        .card.stack-level-10 { z-index: 210; }
+        /* 拖动中卡牌置顶 */
+        .card.dragging { z-index: 500 !important; }
+        .card.dragging.stack-level-10 { z-index: 510 !important; }
+        .card.dragging.stack-level-9 { z-index: 509 !important; }
+        .card.dragging.stack-level-8 { z-index: 508 !important; }
+        .card.dragging.stack-level-7 { z-index: 507 !important; }
+        .card.dragging.stack-level-6 { z-index: 506 !important; }
+        .card.dragging.stack-level-5 { z-index: 505 !important; }
+        .card.dragging.stack-level-4 { z-index: 504 !important; }
+        .card.dragging.stack-level-3 { z-index: 503 !important; }
+        .card.dragging.stack-level-2 { z-index: 502 !important; }
+        .card.dragging.stack-level-1 { z-index: 501 !important; }
+    </style>
+</head>
+<body>
+    <!-- 1. 全屏启动页 -->
+    <div id="splash-screen"></div>
+    <!-- 启动音效 -->
+    <audio id="start-sound" src="启动音效.mp3" preload="auto"></audio>
+    <!-- 2. 游戏主界面 -->
+    <div id="game-main">
+        <button class="btn btn-start" id="main-start-btn">开始游戏</button>
+        <button class="btn btn-exit" id="main-exit-btn">退出游戏</button>
+        <button class="btn btn-new-game" id="main-new-game-btn" style="display: none;">开始新游戏</button>
+    </div>
+    <!-- 3. 位面1场景 -->
+    <div id="level-1">
+        <!-- 叉叉按钮 -->
+        <button class="btn-close" id="level-close-btn">×</button>
+        <!-- 重新开始按钮 -->
+        <button class="btn btn-restart" id="level-restart-btn">重新开始</button>
+        <!-- 游戏卡牌容器（动态生成卡牌） -->
+    </div>
+    <!-- 4. 退出确认弹窗 -->
+    <div class="modal" id="exit-modal">
+        <button class="btn btn-exit" id="exit-confirm">是</button>
+        <button class="btn btn-start" id="exit-cancel">否</button>
+    </div>
+    <!-- 5. 重新开始确认弹窗 -->
+    <div class="modal" id="restart-modal">
+        <button class="btn btn-exit" id="restart-confirm">是</button>
+        <button class="btn btn-start" id="restart-cancel">否</button>
+    </div>
+    <script>
+        // 元素获取
+        const splashScreen = document.getElementById('splash-screen');
+        const gameMain = document.getElementById('game-main');
+        const level1 = document.getElementById('level-1');
+        const startSound = document.getElementById('start-sound');
+        const mainStartBtn = document.getElementById('main-start-btn');
+        const mainExitBtn = document.getElementById('main-exit-btn');
+        const mainNewGameBtn = document.getElementById('main-new-game-btn');
+        const levelCloseBtn = document.getElementById('level-close-btn');
+        const levelRestartBtn = document.getElementById('level-restart-btn');
+        const exitModal = document.getElementById('exit-modal');
+        const restartModal = document.getElementById('restart-modal');
+        const exitConfirm = document.getElementById('exit-confirm');
+        const exitCancel = document.getElementById('exit-cancel');
+        const restartConfirm = document.getElementById('restart-confirm');
+        const restartCancel = document.getElementById('restart-cancel');
+
+        // 游戏状态与配置
+        let gameProgress = 0;
+        // 堆叠配置：间距、卡组映射、拖动状态
+        const stackConfig = {
+            gap: 15,
+            deckMap: new Map(),
+            dragState: {
+                isDragging: false,
+                draggedCards: [],
+                clickCard: null,
+                offsetX: 0,
+                offsetY: 0,
+                parentPlane: null
+            }
+        };
+        // 卡牌类型配置（含图片路径）
+        const cardTypes = {
+            villager1: { img: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="30" r="20" fill="%23f39c12"/><rect x="35" y="50" width="30" height="40" fill="%2327ae60"/><circle cx="45" cy="25" r="5" fill="black"/><circle cx="55" cy="25" r="5" fill="black"/></svg>' },
+            villager2: { img: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="30" r="20" fill="%23e67e22"/><rect x="35" y="50" width="30" height="40" fill="%233498db"/><circle cx="45" cy="25" r="5" fill="black"/><circle cx="55" cy="25" r="5" fill="black"/></svg>' },
+            berry: { img: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="30" fill="%23e74c3c"/></svg>' },
+            baby: { img: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="35" r="15" fill="%23f1c40f"/><rect x="40" y="50" width="20" height="30" fill="%239b59b6"/><circle cx="45" cy="30" r="3" fill="black"/><circle cx="55" cy="30" r="3" fill="black"/></svg>' },
+            forest: { img: '森林.jpg' },
+            river: { img: '河流.jpg' },
+            bigRat: { img: '大老鼠.jpg' },
+            wanderer: { img: '流浪者.jpg' }
+        };
+
+        // 1. 页面加载完成后启动逻辑
+        window.onload = function() {
+            startSound.play();
+            // 3秒后切换到游戏主界面
+            setTimeout(() => {
+                splashScreen.style.display = 'none';
+                gameMain.style.display = 'flex';
+            }, 3000);
+        };
+
+        // 2. 游戏主界面 - 开始/继续游戏（生成卡牌）
+        mainStartBtn.addEventListener('click', () => {
+            gameMain.style.display = 'none';
+            level1.style.display = 'block';
+            // 首次进入生成卡牌（含随机卡牌）
+            if (!stackConfig.deckMap.size) {
+                generateAllCards(level1);
+            }
+        });
+
+        // 3. 游戏主界面 - 退出按钮
+        mainExitBtn.addEventListener('click', () => {
+            window.close();
+        });
+
+        // 4. 游戏主界面 - 开始新游戏（重置卡牌）
+        mainNewGameBtn.addEventListener('click', () => {
+            gameProgress = 0;
+            mainStartBtn.textContent = '开始游戏';
+            mainNewGameBtn.style.display = 'none';
+            // 清空旧卡牌和卡组
+            level1.innerHTML = `
+                <button class="btn-close" id="level-close-btn">×</button>
+                <button class="btn btn-restart" id="level-restart-btn">重新开始</button>
+            `;
+            // 重新绑定按钮事件
+            document.getElementById('level-close-btn').addEventListener('click', handleLevelClose);
+            document.getElementById('level-restart-btn').addEventListener('click', handleLevelRestart);
+            // 生成新卡牌
+            stackConfig.deckMap.clear();
+            gameMain.style.display = 'none';
+            level1.style.display = 'block';
+            generateAllCards(level1);
+        });
+
+        // 5. 位面1 - 叉叉按钮（退出确认）
+        function handleLevelClose() {
+            exitModal.style.display = 'flex';
+        }
+        levelCloseBtn.addEventListener('click', handleLevelClose);
+
+        // 6. 退出弹窗 - 确认（返回主界面）
+        exitConfirm.addEventListener('click', () => {
+            exitModal.style.display = 'none';
+            level1.style.display = 'none';
+            gameMain.style.display = 'flex';
+            gameProgress = 1;
+            mainStartBtn.textContent = '继续游戏';
+            mainNewGameBtn.style.display = 'block';
+        });
+
+        // 7. 退出弹窗 - 取消
+        exitCancel.addEventListener('click', () => {
+            exitModal.style.display = 'none';
+        });
+
+        // 8. 位面1 - 重新开始按钮
+        function handleLevelRestart() {
+            restartModal.style.display = 'flex';
+        }
+        levelRestartBtn.addEventListener('click', handleLevelRestart);
+
+        // 9. 重新开始弹窗 - 确认（重置卡牌位置）
+        restartConfirm.addEventListener('click', () => {
+            restartModal.style.display = 'none';
+            // 清空旧卡牌
+            level1.innerHTML = `
+                <button class="btn-close" id="level-close-btn">×</button>
+                <button class="btn btn-restart" id="level-restart-btn">重新开始</button>
+            `;
+            // 重新绑定按钮事件
+            document.getElementById('level-close-btn').addEventListener('click', handleLevelClose);
+            document.getElementById('level-restart-btn').addEventListener('click', handleLevelRestart);
+            // 重新生成卡牌
+            stackConfig.deckMap.clear();
+            generateAllCards(level1);
+        });
+
+        // 10. 重新开始弹窗 - 取消
+        restartCancel.addEventListener('click', () => {
+            restartModal.style.display = 'none';
+        });
+
+        // ------------------------------ 卡牌核心逻辑 ------------------------------
+        // 生成所有卡牌（基础卡牌+随机卡牌）
+        function generateAllCards(plane) {
+            // 1. 生成基础固定卡牌
+            generateSingleCard(plane, 'villager1', 20, 30); // 村民1（20%左，30%上）
+            generateSingleCard(plane, 'villager2', 70, 50); // 村民2（70%左，50%上）
+            generateSingleCard(plane, 'berry', 50, 40);    // 浆果（50%左，40%上）
+            generateSingleCard(plane, 'baby', 30, 60);     // 婴儿（30%左，60%上）
+
+            // 2. 随机生成森林（1-2个）
+            const forestCount = Math.floor(Math.random() * 2) + 1;
+            for (let i = 0; i < forestCount; i++) {
+                const randomLeft = Math.floor(Math.random() * 70) + 10; // 10%-80%左
+                const randomTop = Math.floor(Math.random() * 60) + 20;  // 20%-80%上
+                generateSingleCard(plane, 'forest', randomLeft, randomTop);
+            }
+
+            // 3. 随机生成河流（1个）
+            const riverLeft = Math.floor(Math.random() * 70) + 10;
+            const riverTop = Math.floor(Math.random() * 60) + 20;
+            generateSingleCard(plane, 'river', riverLeft, riverTop);
+
+            // 4. 随机生成大老鼠（1-2个）
+            const ratCount = Math.floor(Math.random() * 2) + 1;
+            for (let i = 0; i < ratCount; i++) {
+                const randomLeft = Math.floor(Math.random() * 70) + 10;
+                const randomTop = Math.floor(Math.random() * 60) + 20;
+                generateSingleCard(plane, 'bigRat', randomLeft, randomTop);
+            }
+
+            // 5. 随机生成流浪者（1个）
+            const wandererLeft = Math.floor(Math.random() * 70) + 10;
+            const wandererTop = Math.floor(Math.random() * 60) + 20;
+            generateSingleCard(plane, 'wanderer', wandererLeft, wandererTop);
+        }
+
+        // 生成单张卡牌（初始化可拖动+堆叠）
+        function generateSingleCard(plane, cardType, leftPercent, topPercent) {
+            // 创建卡牌元素
+            const card = document.createElement('div');
+            const cardId = generateCardId();
+            card.id = cardId;
+            card.className = `card ${cardType} draggable stack-level-1`;
+            card.style.backgroundImage = `url('${cardTypes[cardType].img}')`;
+            // 按百分比设置位置
+            card.style.left = `${leftPercent}%`;
+            card.style.top = `${topPercent}%`;
+
+            // 创建可拖动区域
+            const imgArea = document.createElement('div');
+            imgArea.className = 'card-img-area';
+            card.appendChild(imgArea);
+
+            // 添加到位面
+            plane.appendChild(card);
+
+            // 初始化卡组（单张卡牌为一个卡组）
+            stackConfig.deckMap.set(cardId, {
+                baseCard: card,
+                cards: [card],
+                levels: { [cardId]: 'stack-level-1' }
+            });
+
+            // 绑定拖动事件
+            bindCardDragEvent(imgArea, card);
+        }
+
+        // 生成卡牌唯一ID
+        function generateCardId() {
+            return 'card_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+        }
+
+        // 绑定卡牌拖动事件
+        function bindCardDragEvent(dragArea, targetCard) {
+            dragArea.addEventListener('mousedown', function(e) {
+                if (stackConfig.dragState.isDragging) return;
+
+                // 查找卡牌所属卡组
+                const cardInDeck = findCardInDeck(targetCard);
+                if (!cardInDeck) return;
+                const { deck, cardIndex } = cardInDeck;
+                // 拆分卡组（从点击卡牌处拆分）
+                const draggedCards = splitDeck(deck, cardIndex);
+
+                // 记录拖动初始状态
+                const clickCardRect = targetCard.getBoundingClientRect();
+                const planeRect = targetCard.parentElement.getBoundingClientRect();
+                stackConfig.dragState = {
+                    isDragging: true,
+                    draggedCards: draggedCards,
+                    clickCard: targetCard,
+                    offsetX: e.clientX - clickCardRect.left,
+                    offsetY: e.clientY - clickCardRect.top,
+                    parentPlane: targetCard.parentElement
+                };
+
+                // 添加拖动中样式
+                draggedCards.forEach(card => card.classList.add('dragging'));
+                e.stopPropagation();
+            });
+        }
+
+        // 查找卡牌所属卡组
+        function findCardInDeck(targetCard) {
+            for (const [deckId, deck] of stackConfig.deckMap.entries()) {
+                const cardIndex = deck.cards.indexOf(targetCard);
+                if (cardIndex !== -1) {
+                    return { deckId, deck, cardIndex, isLaterAdded: cardIndex === deck.cards.length - 1 };
+                }
+            }
+            return null;
+        }
+
+        // 拆分卡组
+        function splitDeck(sourceDeck, clickCardIndex) {
+            const sourceCards = sourceDeck.cards;
+            const newDraggedCards = sourceCards.slice(clickCardIndex); // 拖动的卡牌（从点击处往后）
+            const sourceRemainCards = sourceCards.slice(0, clickCardIndex); // 剩余的卡牌
+
+            // 处理剩余卡牌（若有）
+            if (sourceRemainCards.length > 0) {
+                const newSourceDeck = { baseCard: sourceRemainCards[0], cards: sourceRemainCards, levels: {} };
+                sourceRemainCards.forEach((card, index) => {
+                    const level = `stack-level-${index + 1}`;
+                    // 更新层级样式
+                    card.classList.remove(...Array.from(card.classList).filter(cls => cls.startsWith('stack-level-')));
+                    card.classList.add(level);
+                    newSourceDeck.levels[card.id] = level;
+                });
+                stackConfig.deckMap.set(sourceDeck.baseCard.id, newSourceDeck);
+            } else {
+                // 无剩余卡牌，删除原卡组
+                stackConfig.deckMap.delete(sourceDeck.baseCard.id);
+            }
+
+            // 处理拖动的卡牌（新卡组）
+            const newDeckId = newDraggedCards[0].id;
+            const newDeck = { baseCard: newDraggedCards[0], cards: newDraggedCards, levels: {} };
+            newDraggedCards.forEach((card, index) => {
+                const level = `stack-level-${index + 1}`;
+                card.classList.remove(...Array.from(card.classList).filter(cls => cls.startsWith('stack-level-')));
+                card.classList.add(level);
+                newDeck.levels[card.id] = level;
+            });
+            stackConfig.deckMap.set(newDeckId, newDeck);
+
+            return newDraggedCards;
+        }
+
+        // 鼠标移动：卡牌跟随
+        document.addEventListener('mousemove', function(e) {
+            const { isDragging, draggedCards, clickCard, offsetX, offsetY, parentPlane } = stackConfig.dragState;
+            if (!isDragging || !draggedCards.length || !clickCard || !parentPlane) return;
+
+            // 获取位面位置信息
+            const planeRect = parentPlane.getBoundingClientRect();
+            // 计算点击卡牌的目标位置（相对位面）
+            const clickCardTargetLeft = e.clientX - planeRect.left - offsetX;
+            const clickCardTargetTop = e.clientY - planeRect.top - offsetY;
+            // 找到点击卡牌在拖动列表中的索引
+            const clickIndexInDragged = draggedCards.indexOf(clickCard);
+            if (clickIndexInDragged === -1) return;
+
+            // 调整所有拖动卡牌的位置（保持堆叠间距）
+            draggedCards.forEach((card, index) => {
+                const yOffset = (index - clickIndexInDragged) * stackConfig.gap;
+                // 限制在面业内
+                const targetLeft = Math.max(0, Math.min(clickCardTargetLeft, planeRect.width - card.offsetWidth));
+                const targetTop = Math.max(0, Math.min(clickCardTargetTop + yOffset, planeRect.height - card.offsetHeight));
+                card.style.left = `${targetLeft}px`;
+                card.style.top = `${targetTop}px`;
+            });
+        });
+
+        // 鼠标抬起：结束拖动，处理堆叠
+        document.addEventListener('mouseup', function() {
+            if (!stackConfig.dragState.isDragging) return;
+            const { draggedCards, parentPlane } = stackConfig.dragState;
+            if (!draggedCards.length || !parentPlane) return;
+
+            // 检测是否与其他卡组碰撞（堆叠）
+            let isCollided = false;
+            for (const [deckId, targetDeck] of stackConfig.deckMap.entries()) {
+                // 跳过自身卡组
+                if (targetDeck.baseCard.id === draggedCards[0].id) continue;
+                // 碰撞检测
+                if (checkDeckCollision(draggedCards, targetDeck.cards)) {
+                    mergeDecks(targetDeck, draggedCards);
+                    isCollided = true;
+                    break;
+                }
+            }
+
+            // 移除拖动中样式
+            draggedCards.forEach(card => card.classList.remove('dragging'));
+            // 重置拖动状态
+            stackConfig.dragState = { isDragging: false, draggedCards: [], clickCard: null, offsetX: 0, offsetY: 0, parentPlane: null };
+        });
+
+        // 碰撞检测（检测两个卡组是否重叠）
+        function checkDeckCollision(cardList1, cardList2) {
+            const card1 = cardList1[0];
+            const card2 = cardList2[0];
+            if (!card1 || !card2) return false;
+
+            const rect1 = card1.getBoundingClientRect();
+            const rect2 = card2.getBoundingClientRect();
+            // 矩形碰撞公式
+            return !(rect1.right < rect2.left || rect1.left > rect2.right || rect1.bottom < rect2.top || rect1.top > rect2.bottom);
+        }
+
+        // 合并卡组
+        function mergeDecks(targetDeck, draggedCards) {
+            // 获取目标卡组顶层卡牌信息
+            const targetTopCard = targetDeck.cards[targetDeck.cards.length - 1];
+            const targetTopRect = targetTopCard.getBoundingClientRect();
+            const planeRect = targetTopCard.parentElement.getBoundingClientRect();
+            // 计算合并位置（顶层卡牌下方，保持间距）
+            const mergeX = targetTopRect.left - planeRect.left;
+            let mergeY = targetTopRect.top - planeRect.top + stackConfig.gap;
+
+            // 调整拖动卡牌的位置和层级
+            draggedCards.forEach((card, index) => {
+                card.style.left = `${mergeX}px`;
+                card.style.top = `${mergeY}px`;
+                mergeY += stackConfig.gap;
+                // 更新层级（目标卡组最大层级+当前索引+1）
+                const newLevel = `stack-level-${targetDeck.cards.length + 1 + index}`;
+                card.classList.remove(...Array.from(card.classList).filter(cls => cls.startsWith('stack-level-')));
+                card.classList.add(newLevel);
+                targetDeck.levels[card.id] = newLevel;
+            });
+
+            // 合并到目标卡组
+            targetDeck.cards.push(...draggedCards);
+            stackConfig.deckMap.set(targetDeck.baseCard.id, targetDeck);
+            // 删除拖动卡牌的原卡组
+            stackConfig.deckMap.delete(draggedCards[0].id);
+        }
+    </script>
+</body>
+</html>
